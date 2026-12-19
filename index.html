@@ -51,7 +51,31 @@
       transition: transform 0.12s ease, border-color 0.15s ease;
     }
     .tile:hover { border-color: rgba(251, 191, 36, 0.9); z-index: 6; transform: scale(1.03); }
-    .tile-active { border-color: #FBBF24 !important; box-shadow: 0 0 14px rgba(251, 191, 36, 0.72); z-index: 8; }
+    .tile-active { border-color: #FBBF24 !important; box-shadow: 0 0 14px rgba(251, 191, 36, 0.75); z-index: 8; }
+    .tile-me {
+      border-color: #22D3EE !important;
+      box-shadow: 0 0 0 2px #22D3EE, 0 0 18px rgba(34, 211, 238, 0.75) !important;
+      z-index: 9 !important;
+      animation: mePulse 1.6s ease-in-out infinite;
+    }
+    @keyframes mePulse {
+      0%, 100% { box-shadow: 0 0 0 2px #22D3EE, 0 0 14px rgba(34, 211, 238, 0.6); }
+      50% { box-shadow: 0 0 0 3px #67E8F9, 0 0 24px rgba(34, 211, 238, 0.95); }
+    }
+    .me-pin {
+      position: absolute;
+      top: 1px;
+      left: 1px;
+      background: #06B6D4;
+      color: #06131A;
+      font-size: 6.5px;
+      font-weight: 900;
+      padding: 1px 3px;
+      border-radius: 3px;
+      line-height: 1;
+      z-index: 10;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.6);
+    }
     .tile-bar { height: 8px; width: 100%; border-radius: 3px 3px 0 0; flex-shrink: 0; }
     .tile-name {
       font-size: clamp(6.5px, 1.02vw, 9.5px);
@@ -353,8 +377,41 @@
     }
     function adjustMoney(p, delta, reason) {
       p.money += delta;
-      if (p.money < 0) declareBankrupt(p, reason ? `${reason} ödəyə bilmədi` : 'Pulu bitdi');
-      else if (reason) addLog(`${p.name}: ${delta > 0 ? '+' : ''}${delta}₼ (${reason})`, delta > 0 ? '💰' : '💸');
+      if (reason) addLog(`${p.name}: ${delta > 0 ? '+' : ''}${delta}₼ (${reason})`, delta > 0 ? '💰' : '💸');
+      if (p.money < 0) {
+        if (p.isBot) {
+          // Bot tries to mortgage or sell its properties to survive debt
+          for (const tid of Object.keys(hostRoom.owners)) {
+            if (p.money >= 0) break;
+            const o = hostRoom.owners[tid];
+            if (o.ownerId === p.id && !o.mortgaged) {
+              const t = BOARD_TILES[Number(tid)];
+              const refund = Math.round(t.price * 0.5) + (o.houses || 0) * Math.round((t.houseCost || 0) * 0.5);
+              o.houses = 0; o.mortgaged = true; p.money += refund;
+              addLog(`${p.name} borc üçün ${t.name} kirayəyə qoydu (+${refund}₼)`, '🏦');
+            }
+          }
+          for (const tid of Object.keys(hostRoom.owners)) {
+            if (p.money >= 0) break;
+            const o = hostRoom.owners[tid];
+            if (o.ownerId === p.id) {
+              const t = BOARD_TILES[Number(tid)];
+              const refund = Math.round(t.price * 0.7);
+              delete hostRoom.owners[tid]; p.money += refund;
+              addLog(`${p.name} borc üçün ${t.name} satdı (+${refund}₼)`, '💵');
+            }
+          }
+          if (p.money < 0) declareBankrupt(p, 'Borcunu ödəyə bilmədi');
+        } else {
+          // Human player: ONLY auto-bankrupt if they have ZERO properties left to sell/mortgage!
+          const ownedLeft = Object.values(hostRoom.owners).filter(o => o.ownerId === p.id).length;
+          if (ownedLeft === 0) {
+            declareBankrupt(p, reason ? `${reason} ödəyə bilmədi` : 'Pulu və əmlakı bitdi');
+          } else {
+            addLog(`⚠️ ${p.name} borca düşdü (${p.money}₼)! Əmlak satıb və ya kirayəyə qoyub çıxa bilər.`, '⚠️');
+          }
+        }
+      }
     }
     function checkWinner() {
       const alive = hostRoom.players.filter(p => !p.bankrupt);
@@ -381,6 +438,7 @@
         rollAnimTs: hostRoom.rollAnimTs || 0,
         moving: Boolean(hostRoom.moving),
         rolledThisTurn: hostRoom.rolledThisTurn,
+        bonusRoll: Boolean(hostRoom.bonusRoll),
         pendingBuy: hostRoom.pendingBuy,
         pendingTrade: hostRoom.pendingTrade || null,
         lastCard: hostRoom.lastCard,
@@ -419,7 +477,7 @@
           p.pos = 0; p.money = r.settings.startMoney; p.jailTurns = 0; p.bankrupt = false;
           p.bankruptReason = null; p.bankruptOrder = null;
         });
-        r.owners = {}; r.currentIdx = 0; r.dice = [1, 1]; r.rolledThisTurn = false; r.moving = false;
+        r.owners = {}; r.currentIdx = 0; r.dice = [1, 1]; r.rolledThisTurn = false; r.moving = false; r.doublesStreak = 0; r.bonusRoll = false;
         r.pendingBuy = null; r.pendingTrade = null; r.lastCard = null; r.winner = null; r.bankruptCount = 0;
         r.log = [{ icon: '🎬', text: `40 xanalı Bakı Monopoly başladı! (${r.players.length} nəfər)` }];
         r.phase = 'game';
@@ -523,14 +581,18 @@
           adjustMoney(curr, -tile.price, `${tile.name} aldı`);
           r.owners[tile.id] = { ownerId: curr.id, houses: 0 };
         }
-        r.pendingBuy = null; checkWinner(); broadcast();
+        r.pendingBuy = null;
+        if (r.bonusRoll && curr.jailTurns === 0 && curr.money >= 0 && !curr.bankrupt) {
+          r.rolledThisTurn = false;
+        }
+        checkWinner(); broadcast();
       } else if (msg.type === 'build_house') {
         const tile = BOARD_TILES[msg.tileId];
         const own = r.owners[tile?.id];
         if (tile && tile.type === 'prop' && own && own.ownerId === curr.id && ownsFullGroup(r, curr.id, tile.group) && own.houses < 4 && curr.money >= tile.houseCost) {
           adjustMoney(curr, -tile.houseCost, `${tile.name} ev tikdi`); own.houses += 1; broadcast();
         }
-      } else if (msg.type === 'end_turn' && r.rolledThisTurn && !r.pendingBuy) {
+      } else if (msg.type === 'end_turn' && r.rolledThisTurn && !r.pendingBuy && curr.money >= 0) {
         advanceTurn();
       }
     }
@@ -539,9 +601,12 @@
       const r = hostRoom;
       const d1 = 1 + Math.floor(Math.random() * 6);
       const d2 = 1 + Math.floor(Math.random() * 6);
+      const isDouble = (d1 === d2);
       r.dice = [d1, d2];
       r.rollAnimTs = Date.now();
       r.rolledThisTurn = true;
+      r.bonusRoll = false;
+      r.lastDouble = isDouble;
       r.moving = true;
       r.lastCard = null;
       broadcast();
@@ -550,9 +615,10 @@
       setTimeout(() => {
         if (!hostRoom || hostRoom.phase !== 'game') return;
         if (p.jailTurns > 0) {
-          if (d1 === d2) {
+          if (isDouble) {
             p.jailTurns = 0;
-            addLog(`${p.name} qoşa zər (${d1}-${d2}) atıb çıxdı!`, '🔓');
+            r.doublesStreak = 0;
+            addLog(`${p.name} qoşa zər (${d1}-${d2}) atıb həbsdən çıxdı!`, '🔓');
             animateMove(p, d1 + d2);
           } else {
             p.jailTurns -= 1;
@@ -562,7 +628,22 @@
             if (p.isBot) setTimeout(advanceTurn, 700);
           }
         } else {
-          addLog(`${p.name} zər atdı: ${d1}+${d2}=${d1 + d2}`, '🎲');
+          if (isDouble) {
+            r.doublesStreak = (r.doublesStreak || 0) + 1;
+            if (r.doublesStreak >= 3) {
+              r.doublesStreak = 0;
+              r.lastDouble = false;
+              p.pos = 10; p.jailTurns = 2; r.moving = false;
+              addLog(`${p.name} dalbadal 3 dəfə qoşa atdı — Həbsxanaya getdi!`, '🚨');
+              broadcast();
+              if (p.isBot) setTimeout(advanceTurn, 800);
+              return;
+            }
+            addLog(`${p.name} QOŞA atdı: ${d1}-${d2} (${d1 + d2}) — yenidən atacaq!`, '🔥');
+          } else {
+            r.doublesStreak = 0;
+            addLog(`${p.name} zər atdı: ${d1}+${d2}=${d1 + d2}`, '🎲');
+          }
           animateMove(p, d1 + d2);
         }
       }, 680);
@@ -639,8 +720,21 @@
       }
 
       const ended = checkWinner();
+      const getsBonusRoll = !ended && !p.bankrupt && p.jailTurns === 0 && r.lastDouble;
+      if (getsBonusRoll && !r.pendingBuy && p.money >= 0) {
+        r.rolledThisTurn = false;
+        r.bonusRoll = true;
+      } else if (getsBonusRoll) {
+        r.bonusRoll = true;
+      }
       broadcast();
-      if (!ended && (p.bankrupt || p.isBot)) setTimeout(advanceTurn, 850);
+      if (!ended) {
+        if (p.bankrupt) setTimeout(advanceTurn, 850);
+        else if (p.isBot) {
+          if (getsBonusRoll && p.money >= 0) setTimeout(() => executeRoll(p), 850);
+          else setTimeout(advanceTurn, 850);
+        }
+      }
     }
 
     function advanceTurn() {
@@ -649,7 +743,7 @@
       let g = 0;
       do { r.currentIdx = (r.currentIdx + 1) % r.players.length; g++; }
       while (r.players[r.currentIdx].bankrupt && g <= r.players.length);
-      r.rolledThisTurn = false; r.pendingBuy = null; r.moving = false;
+      r.rolledThisTurn = false; r.pendingBuy = null; r.moving = false; r.doublesStreak = 0; r.bonusRoll = false;
       broadcast(); maybeRunBot();
     }
 
@@ -920,8 +1014,8 @@
         const here = activePlayers.filter(p => p.pos === t.id);
         const ownerStyle = owner ? `border-color:${owner.color}; box-shadow: inset 0 0 0 1px ${owner.color}99, 0 0 8px ${owner.color}33;` : '';
         return `
-          <div data-tile="${t.id}" class="tile ${curr && !curr.bankrupt && curr.pos === t.id ? 'tile-active' : ''}" style="grid-row:${t.r};grid-column:${t.c};${ownerStyle}">
-            ${t.color ? `<div class="tile-bar" style="background:${t.color}"></div>` : `<div class="h-[3px]"></div>`}
+          <div data-tile="${t.id}" class="tile ${me && !me.bankrupt && me.pos === t.id ? 'tile-me' : (curr && !curr.bankrupt && curr.pos === t.id ? 'tile-active' : '')}" style="grid-row:${t.r};grid-column:${t.c};${ownerStyle}">
+            ${me && !me.bankrupt && me.pos === t.id ? `<span class="me-pin">📍SƏN</span>` : ''}${t.color ? `<div class="tile-bar" style="background:${t.color}"></div>` : `<div class="h-[3px]"></div>`}
             <div class="flex-1 flex flex-col items-center justify-center px-0.5">
               ${t.emoji ? `<div class="text-xs leading-none">${t.emoji}</div>` : ''}
               <div class="tile-name">${esc(t.name)}</div>
@@ -960,14 +1054,15 @@
 
                 ${me?.bankrupt ? `<div class="text-xs font-bold text-rose-400 bg-rose-500/10 border border-rose-500/30 px-3 py-1.5 rounded-xl">🏳️ Sən bankrot olmusan</div>` : isMyTurn ? `
                   <div class="flex flex-wrap justify-center gap-2 pt-1">
+                    ${me.money < 0 ? `<div class="w-full text-[11px] font-bold text-rose-300 bg-rose-950/70 border border-rose-500/45 px-2.5 py-1.5 rounded-xl mb-1">⚠️ Borcun var (${me.money}₼)! Sağdan <b>Əmlak</b> sat / kirayəyə qoy və ya <b>Bankrot</b> ol.</div>` : ''}
                     ${!r.rolledThisTurn ? `
-                      <button id="btnRoll" ${r.moving ? 'disabled' : ''} class="px-5 py-2.5 rounded-xl btn-gold text-xs sm:text-sm">🎲 Zər at</button>
+                      <button id="btnRoll" ${r.moving ? 'disabled' : ''} class="px-5 py-2.5 rounded-xl btn-gold text-xs sm:text-sm">${r.bonusRoll ? '🔥 Qoşa! Yenidən at' : '🎲 Zər at'}</button>
                       ${curr.jailTurns > 0 && curr.money >= r.settings.jailBail ? `<button id="btnBail" class="px-3 py-2.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-200 text-xs font-bold">${r.settings.jailBail}₼ çıx</button>` : ''}
                     ` : r.moving ? '' : myPendingBuy ? `
                       <button id="btnBuyYes" class="px-4 py-2 rounded-xl btn-emerald text-xs">Al: ${esc(myPendingBuy.name)} (${myPendingBuy.price}₼)</button>
                       <button id="btnBuyNo" class="px-3.5 py-2 rounded-xl bg-white/10 text-xs text-slate-200">Keç</button>
                     ` : `
-                      <button id="btnEnd" class="px-5 py-2.5 rounded-xl btn-emerald text-xs sm:text-sm">Növbəni bitir →</button>
+                      <button id="btnEnd" ${me.money < 0 ? 'disabled' : ''} class="px-5 py-2.5 rounded-xl btn-emerald text-xs sm:text-sm disabled:opacity-40">Növbəni bitir →</button>
                     `}
                   </div>
                 ` : `<div class="text-xs text-slate-400">${esc(curr.name)} oynayır...</div>`}
@@ -978,7 +1073,7 @@
           <aside class="space-y-3">
             <div class="panel-card rounded-2xl p-3.5 space-y-2">
               <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Aktiv Oyunçular (${activePlayers.length})</h2>
-              ${activePlayers.map(p => `<div class="p-2 rounded-xl border flex items-center justify-between text-xs ${curr&&curr.id===p.id?'bg-amber-400/12 border-amber-400/45':'bg-white/[0.03] border-white/5'}"><span class="font-bold text-white truncate">${p.emoji} ${esc(p.name)} ${p.id===myId?'(sən)':''} ${p.jailTurns>0?'🔒':''}</span><span class="font-extrabold text-amber-300 shrink-0">${p.money}₼</span></div>`).join('')}
+              ${activePlayers.map(p => `<div class="p-2 rounded-xl border flex items-center justify-between text-xs ${curr&&curr.id===p.id?'bg-amber-400/12 border-amber-400/45':'bg-white/[0.03] border-white/5'}"><div class="min-w-0"><div class="font-bold text-white truncate">${p.emoji} ${esc(p.name)} ${p.id===myId?'<span class="text-cyan-300">(sən)</span>':''} ${p.jailTurns>0?'🔒':''}</div><div class="text-[10px] text-slate-400 truncate">📍 ${esc(BOARD_TILES[p.pos]?.name || '')}</div></div><span class="font-extrabold ${p.money<0?'text-rose-400':'text-amber-300'} shrink-0">${p.money}₼</span></div>`).join('')}
               ${me && !me.bankrupt ? `<div class="grid grid-cols-3 gap-1.5 pt-1"><button id="btnMyProps" class="py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-200 text-[11px] font-bold">📋 Əmlak</button><button id="btnOpenTrade" class="py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/35 text-amber-200 text-[11px] font-bold">🤝 Ticarət</button><button id="btnGoBankrupt" class="py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-200 text-[11px] font-bold">🏳️ Bankrot</button></div>` : ''}
             </div>
             <div class="panel-card rounded-2xl p-3.5 space-y-2 border-rose-500/20">
