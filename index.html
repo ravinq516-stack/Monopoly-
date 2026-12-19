@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bakı Monopoly Online — 40 Xana</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Inter', -apple-system, sans-serif;
+      background: #0B1118;
+      color: #F3F4F6;
+      min-height: 100vh;
+      margin: 0;
+    }
+    .panel-card {
+      background: linear-gradient(180deg, rgba(21, 29, 41, 0.96) 0%, rgba(13, 19, 28, 0.98) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+    }
+    .board-wrap { width: 100%; overflow-x: hidden; padding-bottom: 4px; }
+    .board-grid {
+      display: grid;
+      grid-template-columns: 1.4fr repeat(9, minmax(0, 1fr)) 1.4fr;
+      grid-template-rows: 1.35fr repeat(9, minmax(0, 0.72fr)) 1.35fr;
+      gap: 2.5px;
+      width: 100%;
+      max-width: 760px;
+      height: min(82vh, 660px);
+      margin: 0 auto;
+    }
+    .tile {
+      background: #16202E;
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      position: relative;
+      cursor: pointer;
+      padding: 2px;
+      min-width: 0;
+      min-height: 0;
+      transition: transform 0.12s ease, border-color 0.15s ease;
+    }
+    .tile:hover { border-color: rgba(251, 191, 36, 0.9); z-index: 6; transform: scale(1.03); }
+    .tile-active { border-color: #FBBF24 !important; box-shadow: 0 0 14px rgba(251, 191, 36, 0.72); z-index: 8; }
+    .tile-bar { height: 8px; width: 100%; border-radius: 3px 3px 0 0; flex-shrink: 0; }
+    .tile-name {
+      font-size: clamp(6.5px, 1.02vw, 9.5px);
+      font-weight: 800;
+      line-height: 1.04;
+      text-align: center;
+      color: #FFFFFF;
+      word-break: break-word;
+      overflow: hidden;
+    }
+    .tile-price {
+      font-size: clamp(6px, 0.88vw, 8.5px);
+      font-weight: 700;
+      text-align: center;
+      color: #CBD5E1;
+      line-height: 1;
+    }
+    .owner-pill {
+      font-size: clamp(5.5px, 0.8vw, 7.5px);
+      font-weight: 800;
+      color: #FFFFFF;
+      padding: 1px 2px;
+      border-radius: 3px;
+      line-height: 1.05;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.85);
+      width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-align: center;
+    }
+    .center-hub {
+      grid-column: 2 / 11;
+      grid-row: 2 / 11;
+      background: radial-gradient(circle at center, #182537 0%, #0D141F 100%);
+      border: 1px solid rgba(212, 175, 55, 0.22);
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+      gap: 4px;
+      overflow: hidden;
+    }
+    /* Real CSS 3D Dice */
+    .dice-stage { perspective: 520px; display: flex; gap: 18px; align-items: center; justify-content: center; padding: 6px 0; }
+    .cube {
+      width: 48px; height: 48px;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .cube.is-rolling { animation: tumble3d 0.52s linear infinite; }
+    @keyframes tumble3d {
+      0% { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+      50% { transform: rotateX(190deg) rotateY(220deg) rotateZ(90deg); }
+      100% { transform: rotateX(360deg) rotateY(360deg) rotateZ(360deg); }
+    }
+    .face {
+      position: absolute;
+      width: 48px; height: 48px;
+      background: linear-gradient(145deg, #FFFFFF 0%, #E2E8F0 100%);
+      border: 1.5px solid #94A3B8;
+      border-radius: 9px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      padding: 6px;
+      gap: 2px;
+      backface-visibility: hidden;
+      box-shadow: inset 0 0 8px rgba(15, 23, 42, 0.14);
+    }
+    .pip { width: 8px; height: 8px; background: #0F172A; border-radius: 999px; align-self: center; justify-self: center; }
+    .pip.red { background: #DC2626; }
+    .face-1 { transform: rotateY(0deg) translateZ(24px); }
+    .face-2 { transform: rotateY(90deg) translateZ(24px); }
+    .face-3 { transform: rotateX(90deg) translateZ(24px); }
+    .face-4 { transform: rotateX(-90deg) translateZ(24px); }
+    .face-5 { transform: rotateY(-90deg) translateZ(24px); }
+    .face-6 { transform: rotateY(180deg) translateZ(24px); }
+    .token-dot {
+      width: 17px; height: 17px;
+      border-radius: 999px; border: 1.5px solid #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 9px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.7);
+      animation: hop 0.2s ease-out;
+    }
+    @keyframes hop {
+      0% { transform: scale(1.35) translateY(-4px); }
+      100% { transform: scale(1) translateY(0); }
+    }
+    .btn-gold { background: linear-gradient(135deg, #EAB308 0%, #CA8A04 100%); color: #0B1117; font-weight: 800; }
+    .btn-gold:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-emerald { background: linear-gradient(135deg, #10B981 0%, #059669 100%); color: #fff; font-weight: 700; }
+    .btn-crimson { background: linear-gradient(135deg, #E11D48 0%, #BE123C 100%); color: #fff; font-weight: 700; }
+    .fade-in { animation: fadeIn 0.22s ease-out both; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body>
+  <header class="sticky top-0 z-30 backdrop-blur-md bg-[#0B1118]/90 border-b border-white/10">
+    <div class="max-w-[1400px] mx-auto px-3 sm:px-4 py-2 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-base">🎲</div>
+        <div>
+          <div class="font-extrabold text-sm leading-tight text-white">BAKI MONOPOLY — 40 XANA</div>
+          <div id="headerSub" class="text-[11px] text-slate-400">Otaq kodu ilə • Maks. 6 nəfər</div>
+        </div>
+      </div>
+      <div id="headerCode" class="hidden px-2.5 py-1 rounded-lg bg-amber-400/15 border border-amber-400/35 text-amber-300 text-xs font-extrabold tracking-widest"></div>
+    </div>
+  </header>
+
+  <main id="app" class="max-w-[1400px] mx-auto px-2 sm:px-4 py-3 pb-12"></main>
+
+  <div id="modalBackdrop" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div id="modalContent" class="panel-card w-full max-w-sm rounded-2xl p-5 fade-in space-y-4"></div>
+  </div>
+
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 opacity-0 pointer-events-none transition-opacity duration-200">
+    <div id="toastInner" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[#1c2635] border border-white/15 text-white shadow-2xl"></div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // FULL 40-TILE BOARD (11x11) — 2-tile AND 3-tile REAL BAKU GROUPS
+    // =========================================================================
+    const PEER_PREFIX = 'baki-monopoly40-az-';
+
+    const BOARD_TILES = [
+      // Bottom row (right -> left): 0..10
+      { id: 0, type: 'start', name: 'START', emoji: '🏁', r: 11, c: 11 },
+      { id: 1, type: 'prop', group: 'brown', color: '#92400E', name: 'Masazır', price: 60, rent: 8, houseCost: 50, r: 11, c: 10 },
+      { id: 2, type: 'chest', name: 'Xəzinə', emoji: '💼', r: 11, c: 9 },
+      { id: 3, type: 'prop', group: 'brown', color: '#92400E', name: 'Xırdalan', price: 70, rent: 10, houseCost: 50, r: 11, c: 8 },
+      { id: 4, type: 'tax', name: 'Vergi', amount: 150, emoji: '💸', r: 11, c: 7 },
+      { id: 5, type: 'station', group: 'station', color: '#475569', name: 'Avtovağzal', price: 200, rent: 35, emoji: '🚌', r: 11, c: 6 },
+      { id: 6, type: 'prop', group: 'sky', color: '#0EA5E9', name: 'H.Aslanov', price: 100, rent: 14, houseCost: 50, r: 11, c: 5 },
+      { id: 7, type: 'chance', name: 'Şans', emoji: '❓', r: 11, c: 4 },
+      { id: 8, type: 'prop', group: 'sky', color: '#0EA5E9', name: 'Əhmədli', price: 110, rent: 16, houseCost: 50, r: 11, c: 3 },
+      { id: 9, type: 'prop', group: 'sky', color: '#0EA5E9', name: 'Neftçilər', price: 120, rent: 18, houseCost: 50, r: 11, c: 2 },
+      { id: 10, type: 'jail', name: 'Həbsxana', emoji: '🔒', r: 11, c: 1 },
+
+      // Left column (bottom -> top): 11..19
+      { id: 11, type: 'prop', group: 'pink', color: '#EC4899', name: 'İnşaatçılar', price: 140, rent: 22, houseCost: 100, r: 10, c: 1 },
+      { id: 12, type: 'utility', group: 'utility', color: '#64748B', name: 'Azərişıq', price: 150, rent: 25, emoji: '⚡', r: 9, c: 1 },
+      { id: 13, type: 'prop', group: 'pink', color: '#EC4899', name: 'Elmlər', price: 150, rent: 24, houseCost: 100, r: 8, c: 1 },
+      { id: 14, type: 'prop', group: 'pink', color: '#EC4899', name: 'Nizami m.', price: 160, rent: 26, houseCost: 100, r: 7, c: 1 },
+      { id: 15, type: 'station', group: 'station', color: '#475569', name: 'Dəmiryol V.', price: 200, rent: 35, emoji: '🚆', r: 6, c: 1 },
+      { id: 16, type: 'prop', group: 'orange', color: '#F97316', name: 'Nərimanov', price: 180, rent: 30, houseCost: 100, r: 5, c: 1 },
+      { id: 17, type: 'chest', name: 'Xəzinə', emoji: '💼', r: 4, c: 1 },
+      { id: 18, type: 'prop', group: 'orange', color: '#F97316', name: 'Gənclik', price: 190, rent: 32, houseCost: 100, r: 3, c: 1 },
+      { id: 19, type: 'prop', group: 'orange', color: '#F97316', name: 'Montin', price: 200, rent: 34, houseCost: 100, r: 2, c: 1 },
+
+      // Top row (left -> right): 20..30
+      { id: 20, type: 'free', name: 'Bulvar Park', emoji: '🌳', r: 1, c: 1 },
+      { id: 21, type: 'prop', group: 'red', color: '#EF4444', name: '20 Yanvar', price: 220, rent: 38, houseCost: 120, r: 1, c: 2 },
+      { id: 22, type: 'chance', name: 'Şans', emoji: '❓', r: 1, c: 3 },
+      { id: 23, type: 'prop', group: 'red', color: '#EF4444', name: 'Əcəmi', price: 230, rent: 40, houseCost: 120, r: 1, c: 4 },
+      { id: 24, type: 'prop', group: 'red', color: '#EF4444', name: 'Azadlıq', price: 240, rent: 42, houseCost: 120, r: 1, c: 5 },
+      { id: 25, type: 'station', group: 'station', color: '#475569', name: 'Koroğlu M.', price: 200, rent: 35, emoji: '🚇', r: 1, c: 6 },
+      { id: 26, type: 'prop', group: 'yellow', color: '#EAB308', name: 'Xətai', price: 260, rent: 46, houseCost: 140, r: 1, c: 7 },
+      { id: 27, type: 'prop', group: 'yellow', color: '#EAB308', name: 'Ağ Şəhər', price: 270, rent: 48, houseCost: 140, r: 1, c: 8 },
+      { id: 28, type: 'utility', group: 'utility', color: '#64748B', name: 'Azərsu', price: 150, rent: 25, emoji: '💧', r: 1, c: 9 },
+      { id: 29, type: 'prop', group: 'yellow', color: '#EAB308', name: 'Port Baku', price: 290, rent: 52, houseCost: 140, r: 1, c: 10 },
+      { id: 30, type: 'gotojail', name: 'Həbsə Get!', emoji: '🚨', r: 1, c: 11 },
+
+      // Right column (top -> bottom): 31..39
+      { id: 31, type: 'prop', group: 'green', color: '#10B981', name: '28 May', price: 300, rent: 56, houseCost: 150, r: 2, c: 11 },
+      { id: 32, type: 'prop', group: 'green', color: '#10B981', name: 'Fəvvarələr', price: 310, rent: 58, houseCost: 150, r: 3, c: 11 },
+      { id: 33, type: 'chest', name: 'Xəzinə', emoji: '💼', r: 4, c: 11 },
+      { id: 34, type: 'prop', group: 'green', color: '#10B981', name: 'Tarqovı', price: 330, rent: 64, houseCost: 150, r: 5, c: 11 },
+      { id: 35, type: 'station', group: 'station', color: '#475569', name: 'Airport', price: 200, rent: 35, emoji: '✈️', r: 6, c: 11 },
+      { id: 36, type: 'chance', name: 'Şans', emoji: '❓', r: 7, c: 11 },
+      { id: 37, type: 'prop', group: 'gold', color: '#D4AF37', name: 'Sahil', price: 360, rent: 72, houseCost: 200, r: 8, c: 11 },
+      { id: 38, type: 'tax', name: 'Lüks Vergi', amount: 120, emoji: '💎', r: 9, c: 11 },
+      { id: 39, type: 'prop', group: 'gold', color: '#D4AF37', name: 'İçərişəhər', price: 420, rent: 88, houseCost: 200, r: 10, c: 11 }
+    ];
+
+    const PRESETS = [
+      { emoji: '🚗', color: '#EF4444' },
+      { emoji: '🎩', color: '#3B82F6' },
+      { emoji: '🚀', color: '#10B981' },
+      { emoji: '💎', color: '#EAB308' },
+      { emoji: '🐱', color: '#EC4899' },
+      { emoji: '⚽', color: '#A855F7' }
+    ];
+
+    const CHANCE_CARDS = [
+      { text: 'Start xəttinə keç və START bonusunu al!', moveTo: 0 },
+      { text: 'Stipendiya qazandın: +150 AZN!', money: 150 },
+      { text: 'Sürət cəriməsi: −75 AZN ödə.', money: -75 },
+      { text: 'İçərişəhərə qədər irəlilə!', moveTo: 39 },
+      { text: 'Elmlər Akademiyasına keç!', moveTo: 13 },
+      { text: 'Qrup yoldaşların kofe aldı: hər oyunçudan +30 AZN!', fromAll: 30 },
+      { text: 'Birbaşa həbsxanaya get!', jail: true }
+    ];
+
+    const CHEST_CARDS = [
+      { text: 'Bank səhvi xeyrinə oldu: +200 AZN!', money: 200 },
+      { text: 'İmtahan xərci: −60 AZN ödə.', money: -60 },
+      { text: 'Startap qələbəsi: +180 AZN!', money: 180 },
+      { text: 'Telefon təmiri: −120 AZN ödə.', money: -120 }
+    ];
+
+    // Network globals
+    let peer = null;
+    let isHost = false;
+    let hostConn = null;
+    const guestConns = new Map();
+    let hostRoom = null;
+    let viewState = null;
+    let myId = null;
+    let connectingMsg = '';
+    let toastTimer = null;
+    let lastShownRollTs = 0;
+
+    function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    function genCode() {
+      const ch = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let s = ''; for (let i = 0; i < 4; i++) s += ch[Math.floor(Math.random() * ch.length)];
+      return s;
+    }
+    function genId() { return 'p_' + Math.random().toString(36).slice(2, 10); }
+    function toast(msg, err = false) {
+      const w = document.getElementById('toast');
+      const i = document.getElementById('toastInner');
+      i.textContent = msg;
+      i.className = 'px-4 py-2 rounded-xl text-xs font-semibold shadow-2xl border ' + (err ? 'bg-rose-950 border-rose-500/45 text-rose-100' : 'bg-[#1c2635] border-white/15 text-white');
+      w.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => w.classList.add('opacity-0'), 2600);
+    }
+    function openModal(html) {
+      document.getElementById('modalContent').innerHTML = html;
+      const m = document.getElementById('modalBackdrop');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+    function closeModal() {
+      const m = document.getElementById('modalBackdrop');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+    function cleanupPeer() {
+      if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+      hostConn = null; guestConns.clear(); hostRoom = null; isHost = false;
+    }
+
+    // 3D Dice Helpers
+    function facePips(n) {
+      const maps = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+      const set = new Set(maps[n] || [5]);
+      let out = '';
+      for (let i = 1; i <= 9; i++) out += set.has(i) ? `<span class="pip ${n === 1 ? 'red' : ''}"></span>` : '<span></span>';
+      return out;
+    }
+    function diceRotation(n) {
+      return { 1: 'rotateX(0deg) rotateY(0deg)', 2: 'rotateY(-90deg)', 3: 'rotateX(-90deg)', 4: 'rotateX(90deg)', 5: 'rotateY(90deg)', 6: 'rotateY(180deg)' }[n] || 'rotateX(0deg) rotateY(0deg)';
+    }
+    function dice3DHtml(val, rolling) {
+      return `<div class="cube ${rolling ? 'is-rolling' : ''}" style="transform:${diceRotation(val)}">
+        <div class="face face-1">${facePips(1)}</div><div class="face face-2">${facePips(2)}</div><div class="face face-3">${facePips(3)}</div>
+        <div class="face face-4">${facePips(4)}</div><div class="face face-5">${facePips(5)}</div><div class="face face-6">${facePips(6)}</div>
+      </div>`;
+    }
+
+    // =========================================================================
+    // HOST ENGINE (with step-by-step animated token movement!)
+    // =========================================================================
+    function ownsFullGroup(r, pid, group) {
+      if (!group || group === 'station' || group === 'utility') return false;
+      return BOARD_TILES.filter(t => t.group === group).every(t => r.owners[t.id]?.ownerId === pid);
+    }
+    function calcRent(r, tile) {
+      const own = r.owners[tile.id];
+      if (!own || own.mortgaged) return 0;
+      if (tile.type === 'station' || tile.type === 'utility') {
+        const cnt = BOARD_TILES.filter(t => t.group === tile.group && r.owners[t.id]?.ownerId === own.ownerId).length;
+        return tile.rent * cnt;
+      }
+      const mult = ownsFullGroup(r, own.ownerId, tile.group) ? 2 : 1;
+      const hm = [1, 2.2, 3.8, 5.5, 8][own.houses || 0] || 1;
+      return Math.round(tile.rent * mult * hm);
+    }
+    function addLog(text, icon = '•') {
+      hostRoom.log.unshift({ text, icon });
+      if (hostRoom.log.length > 25) hostRoom.log.pop();
+    }
+    function declareBankrupt(p, reason = 'İflas etdi') {
+      if (p.bankrupt) return;
+      p.bankrupt = true; p.money = 0; p.bankruptReason = reason;
+      p.bankruptOrder = (hostRoom.bankruptCount = (hostRoom.bankruptCount || 0) + 1);
+      Object.keys(hostRoom.owners).forEach(tid => {
+        if (hostRoom.owners[tid].ownerId === p.id) delete hostRoom.owners[tid];
+      });
+      addLog(`${p.name} bankrot oldu! (${reason})`, '🏳️');
+      if (hostRoom.pendingBuy && hostRoom.pendingBuy.playerId === p.id) hostRoom.pendingBuy = null;
+    }
+    function adjustMoney(p, delta, reason) {
+      p.money += delta;
+      if (p.money < 0) declareBankrupt(p, reason ? `${reason} ödəyə bilmədi` : 'Pulu bitdi');
+      else if (reason) addLog(`${p.name}: ${delta > 0 ? '+' : ''}${delta}₼ (${reason})`, delta > 0 ? '💰' : '💸');
+    }
+    function checkWinner() {
+      const alive = hostRoom.players.filter(p => !p.bankrupt);
+      if (alive.length <= 1) {
+        hostRoom.winner = alive[0] || null;
+        hostRoom.phase = 'gameover';
+        hostRoom.pendingBuy = null;
+        hostRoom.moving = false;
+        return true;
+      }
+      return false;
+    }
+
+    function broadcast() {
+      if (!hostRoom) return;
+      const snap = {
+        code: hostRoom.code,
+        phase: hostRoom.phase,
+        settings: hostRoom.settings,
+        players: hostRoom.players,
+        owners: hostRoom.owners,
+        currentIdx: hostRoom.currentIdx,
+        dice: hostRoom.dice,
+        rollAnimTs: hostRoom.rollAnimTs || 0,
+        moving: Boolean(hostRoom.moving),
+        rolledThisTurn: hostRoom.rolledThisTurn,
+        pendingBuy: hostRoom.pendingBuy,
+        pendingTrade: hostRoom.pendingTrade || null,
+        lastCard: hostRoom.lastCard,
+        log: hostRoom.log,
+        winner: hostRoom.winner
+      };
+      viewState = snap;
+      for (const c of guestConns.values()) {
+        if (c.open) try { c.send({ type: 'state', state: snap }); } catch (e) {}
+      }
+      render();
+    }
+
+    function handleHostAction(senderId, msg) {
+      const r = hostRoom;
+      if (!r) return;
+      const sender = r.players.find(p => p.id === senderId);
+      if (!sender) return;
+
+      if (msg.type === 'update_settings' && sender.isHost && r.phase === 'lobby') {
+        r.settings = { ...r.settings, ...msg.settings }; broadcast(); return;
+      }
+      if (msg.type === 'add_bot' && sender.isHost && r.phase === 'lobby') {
+        if (r.players.length >= r.settings.maxPlayers) return;
+        const i = r.players.length;
+        r.players.push({ id: genId(), name: `Bot ${i + 1}`, emoji: PRESETS[i].emoji, color: PRESETS[i].color, pos: 0, money: r.settings.startMoney, jailTurns: 0, bankrupt: false, isBot: true, isHost: false });
+        broadcast(); return;
+      }
+      if (msg.type === 'kick' && sender.isHost && r.phase === 'lobby') {
+        r.players = r.players.filter(p => p.id !== msg.playerId || p.isHost); broadcast(); return;
+      }
+      if (msg.type === 'start_game' && sender.isHost && r.phase === 'lobby') {
+        if (r.players.length < 2) return;
+        r.players.forEach((p, i) => {
+          p.emoji = PRESETS[i].emoji; p.color = PRESETS[i].color;
+          p.pos = 0; p.money = r.settings.startMoney; p.jailTurns = 0; p.bankrupt = false;
+          p.bankruptReason = null; p.bankruptOrder = null;
+        });
+        r.owners = {}; r.currentIdx = 0; r.dice = [1, 1]; r.rolledThisTurn = false; r.moving = false;
+        r.pendingBuy = null; r.pendingTrade = null; r.lastCard = null; r.winner = null; r.bankruptCount = 0;
+        r.log = [{ icon: '🎬', text: `40 xanalı Bakı Monopoly başladı! (${r.players.length} nəfər)` }];
+        r.phase = 'game';
+        broadcast(); maybeRunBot(); return;
+      }
+      if (msg.type === 'play_again' && sender.isHost) {
+        r.phase = 'lobby'; r.pendingBuy = null; r.pendingTrade = null; r.lastCard = null; r.moving = false;
+        broadcast(); return;
+      }
+
+      if (r.phase !== 'game') return;
+
+      // Trade actions
+      if (msg.type === 'propose_trade' && !sender.bankrupt && !r.pendingTrade) {
+        const target = r.players.find(p => p.id === msg.toId && !p.bankrupt);
+        if (!target || target.id === sender.id) return;
+        const giveCash = Math.max(0, Math.floor(Number(msg.giveCash) || 0));
+        const getCash = Math.max(0, Math.floor(Number(msg.getCash) || 0));
+        if (giveCash > sender.money) return;
+        const giveProps = (msg.giveProps || []).filter(tid => r.owners[tid]?.ownerId === sender.id);
+        const getProps = (msg.getProps || []).filter(tid => r.owners[tid]?.ownerId === target.id);
+        if (!giveCash && !getCash && !giveProps.length && !getProps.length) return;
+        r.pendingTrade = { id: genId(), fromId: sender.id, toId: target.id, giveCash, getCash, giveProps, getProps };
+        addLog(`${sender.name} → ${target.name}: ticarət təklifi`, '🤝');
+        broadcast(); return;
+      }
+      if (msg.type === 'respond_trade' && r.pendingTrade && sender.id === r.pendingTrade.toId) {
+        const tr = r.pendingTrade;
+        const fp = r.players.find(p => p.id === tr.fromId);
+        const tp = r.players.find(p => p.id === tr.toId);
+        if (msg.accept && fp && tp && !fp.bankrupt && !tp.bankrupt && fp.money >= tr.giveCash && tp.money >= tr.getCash) {
+          fp.money = fp.money - tr.giveCash + tr.getCash;
+          tp.money = tp.money - tr.getCash + tr.giveCash;
+          tr.giveProps.forEach(tid => { if (r.owners[tid]?.ownerId === fp.id) { r.owners[tid].ownerId = tp.id; r.owners[tid].houses = 0; } });
+          tr.getProps.forEach(tid => { if (r.owners[tid]?.ownerId === tp.id) { r.owners[tid].ownerId = fp.id; r.owners[tid].houses = 0; } });
+          addLog(`Ticarət tamamlandı: ${fp.name} ↔ ${tp.name}`, '🤝');
+        } else {
+          addLog(`${sender.name} ticarəti rədd etdi.`, '❌');
+        }
+        r.pendingTrade = null; broadcast(); return;
+      }
+      if (msg.type === 'cancel_trade' && r.pendingTrade && sender.id === r.pendingTrade.fromId) {
+        r.pendingTrade = null; broadcast(); return;
+      }
+
+      if (msg.type === 'declare_bankrupt' && !sender.bankrupt) {
+        const wasCurrent = r.players[r.currentIdx]?.id === sender.id;
+        declareBankrupt(sender, 'Öz istəyi ilə çıxdı');
+        if (!checkWinner() && wasCurrent) advanceTurn(); else broadcast();
+        return;
+      }
+
+      if (msg.type === 'mortgage_prop' && !sender.bankrupt) {
+        const tile = BOARD_TILES[msg.tileId];
+        const own = r.owners[tile?.id];
+        if (tile && own && own.ownerId === sender.id && !own.mortgaged) {
+          const houseRefund = (own.houses || 0) * Math.round((tile.houseCost || 0) * 0.5);
+          const cash = Math.round(tile.price * 0.5) + houseRefund;
+          own.houses = 0;
+          own.mortgaged = true;
+          adjustMoney(sender, cash, `${tile.name} kirayəyə qoyuldu`);
+          broadcast();
+        }
+        return;
+      }
+      if (msg.type === 'unmortgage_prop' && !sender.bankrupt) {
+        const tile = BOARD_TILES[msg.tileId];
+        const own = r.owners[tile?.id];
+        if (tile && own && own.ownerId === sender.id && own.mortgaged) {
+          const cost = Math.round(tile.price * 0.55);
+          if (sender.money >= cost) {
+            own.mortgaged = false;
+            adjustMoney(sender, -cost, `${tile.name} kirayədən çıxarıldı`);
+            broadcast();
+          }
+        }
+        return;
+      }
+      if (msg.type === 'sell_prop' && !sender.bankrupt) {
+        const tile = BOARD_TILES[msg.tileId];
+        const own = r.owners[tile?.id];
+        if (tile && own && own.ownerId === sender.id) {
+          const houseRefund = (own.houses || 0) * Math.round((tile.houseCost || 0) * 0.5);
+          const cash = Math.round(tile.price * 0.7) + houseRefund;
+          delete r.owners[tile.id];
+          adjustMoney(sender, cash, `${tile.name} satıldı`);
+          broadcast();
+        }
+        return;
+      }
+
+      const curr = r.players[r.currentIdx];
+      if (!curr || curr.id !== senderId || r.moving) return;
+
+      if (msg.type === 'roll' && !r.rolledThisTurn && !r.pendingBuy) executeRoll(curr);
+      else if (msg.type === 'bail' && !r.rolledThisTurn && curr.jailTurns > 0 && curr.money >= r.settings.jailBail) {
+        adjustMoney(curr, -r.settings.jailBail, 'zamin haqqı'); curr.jailTurns = 0; broadcast();
+      } else if (msg.type === 'buy_decision' && r.pendingBuy && r.pendingBuy.playerId === curr.id) {
+        const tile = BOARD_TILES[r.pendingBuy.tileId];
+        if (msg.buy && curr.money >= tile.price) {
+          adjustMoney(curr, -tile.price, `${tile.name} aldı`);
+          r.owners[tile.id] = { ownerId: curr.id, houses: 0 };
+        }
+        r.pendingBuy = null; checkWinner(); broadcast();
+      } else if (msg.type === 'build_house') {
+        const tile = BOARD_TILES[msg.tileId];
+        const own = r.owners[tile?.id];
+        if (tile && tile.type === 'prop' && own && own.ownerId === curr.id && ownsFullGroup(r, curr.id, tile.group) && own.houses < 4 && curr.money >= tile.houseCost) {
+          adjustMoney(curr, -tile.houseCost, `${tile.name} ev tikdi`); own.houses += 1; broadcast();
+        }
+      } else if (msg.type === 'end_turn' && r.rolledThisTurn && !r.pendingBuy) {
+        advanceTurn();
+      }
+    }
+
+    function executeRoll(p) {
+      const r = hostRoom;
+      const d1 = 1 + Math.floor(Math.random() * 6);
+      const d2 = 1 + Math.floor(Math.random() * 6);
+      r.dice = [d1, d2];
+      r.rollAnimTs = Date.now();
+      r.rolledThisTurn = true;
+      r.moving = true;
+      r.lastCard = null;
+      broadcast();
+
+      // Wait for 3D dice spin to finish before moving pawn step-by-step
+      setTimeout(() => {
+        if (!hostRoom || hostRoom.phase !== 'game') return;
+        if (p.jailTurns > 0) {
+          if (d1 === d2) {
+            p.jailTurns = 0;
+            addLog(`${p.name} qoşa zər (${d1}-${d2}) atıb çıxdı!`, '🔓');
+            animateMove(p, d1 + d2);
+          } else {
+            p.jailTurns -= 1;
+            addLog(`${p.name} həbsdə qaldı (${d1}+${d2}).`, '🔒');
+            r.moving = false;
+            broadcast();
+            if (p.isBot) setTimeout(advanceTurn, 700);
+          }
+        } else {
+          addLog(`${p.name} zər atdı: ${d1}+${d2}=${d1 + d2}`, '🎲');
+          animateMove(p, d1 + d2);
+        }
+      }, 680);
+    }
+
+    function animateMove(p, steps) {
+      let left = steps;
+      const hopTimer = setInterval(() => {
+        if (!hostRoom || hostRoom.phase !== 'game' || p.bankrupt) {
+          clearInterval(hopTimer);
+          if (hostRoom) hostRoom.moving = false;
+          return;
+        }
+        p.pos = (p.pos + 1) % BOARD_TILES.length;
+        if (p.pos === 0) adjustMoney(p, hostRoom.settings.startBonus, 'START bonusu');
+        left -= 1;
+        broadcast();
+        if (left <= 0) {
+          clearInterval(hopTimer);
+          setTimeout(() => {
+            hostRoom.moving = false;
+            resolveLanding(p);
+          }, 180);
+        }
+      }, 170);
+    }
+
+    function resolveLanding(p) {
+      const r = hostRoom;
+      const tile = BOARD_TILES[p.pos];
+
+      if (tile.type === 'prop' || tile.type === 'station' || tile.type === 'utility') {
+        const own = r.owners[tile.id];
+        if (!own) {
+          if (p.money >= tile.price) {
+            if (p.isBot) {
+              if (p.money >= tile.price + 140) {
+                adjustMoney(p, -tile.price, `${tile.name} aldı`);
+                r.owners[tile.id] = { ownerId: p.id, houses: 0 };
+              }
+            } else {
+              r.pendingBuy = { playerId: p.id, tileId: tile.id };
+            }
+          }
+        } else if (own.ownerId !== p.id) {
+          if (own.mortgaged) {
+            addLog(`${tile.name} kirayədədir — ödəniş alınmadı.`, '🏦');
+          } else {
+            const owner = r.players.find(x => x.id === own.ownerId);
+            const rent = calcRent(r, tile);
+            adjustMoney(p, -rent, `${tile.name} kirayə`);
+            if (owner && !owner.bankrupt) owner.money += rent;
+          }
+        }
+      } else if (tile.type === 'tax') {
+        adjustMoney(p, -tile.amount, tile.name);
+      } else if (tile.type === 'gotojail') {
+        p.pos = 10; p.jailTurns = 2;
+        addLog(`${p.name} həbsxanaya düşdü!`, '🚨');
+      } else if (tile.type === 'chance' || tile.type === 'chest') {
+        const deck = tile.type === 'chance' ? CHANCE_CARDS : CHEST_CARDS;
+        const card = deck[Math.floor(Math.random() * deck.length)];
+        r.lastCard = { playerName: p.name, title: tile.type === 'chance' ? 'Şans' : 'Xəzinə', text: card.text };
+        addLog(`${p.name} (${r.lastCard.title}): ${card.text}`, tile.emoji);
+        if (card.jail) { p.pos = 10; p.jailTurns = 2; }
+        else if (typeof card.moveTo === 'number') {
+          p.pos = card.moveTo;
+          if (card.moveTo === 0) adjustMoney(p, r.settings.startBonus, 'START bonusu');
+        } else if (card.fromAll) {
+          let sum = 0;
+          r.players.forEach(o => { if (o.id !== p.id && !o.bankrupt) { o.money -= card.fromAll; sum += card.fromAll; } });
+          adjustMoney(p, sum, 'Hədiyyə');
+        } else if (card.money) adjustMoney(p, card.money, card.text.slice(0, 18));
+      }
+
+      const ended = checkWinner();
+      broadcast();
+      if (!ended && (p.bankrupt || p.isBot)) setTimeout(advanceTurn, 850);
+    }
+
+    function advanceTurn() {
+      const r = hostRoom;
+      if (!r || r.phase !== 'game' || checkWinner()) { broadcast(); return; }
+      let g = 0;
+      do { r.currentIdx = (r.currentIdx + 1) % r.players.length; g++; }
+      while (r.players[r.currentIdx].bankrupt && g <= r.players.length);
+      r.rolledThisTurn = false; r.pendingBuy = null; r.moving = false;
+      broadcast(); maybeRunBot();
+    }
+
+    function maybeRunBot() {
+      if (!hostRoom || hostRoom.phase !== 'game') return;
+      const p = hostRoom.players[hostRoom.currentIdx];
+      if (p && p.isBot && !p.bankrupt && !hostRoom.rolledThisTurn && !hostRoom.moving) {
+        setTimeout(() => {
+          if (hostRoom && hostRoom.phase === 'game' && hostRoom.players[hostRoom.currentIdx]?.id === p.id) executeRoll(p);
+        }, 700);
+      }
+    }
+
+    function sendAction(msg) {
+      if (isHost) handleHostAction(myId, msg);
+      else if (hostConn && hostConn.open) hostConn.send(msg);
+      else toast('Bağlantı kəsilib', true);
+    }
+
+    // =========================================================================
+    // PEERJS
+    // =========================================================================
+    function createRoom(name) {
+      if (typeof Peer === 'undefined') return toast('PeerJS yüklənmədi!', true);
+      cleanupPeer();
+      isHost = true;
+      const code = genCode();
+      connectingMsg = 'Otaq yaradılır...'; render();
+
+      peer = new Peer(PEER_PREFIX + code);
+      peer.on('open', () => {
+        connectingMsg = ''; myId = genId();
+        hostRoom = {
+          code, phase: 'lobby',
+          settings: { maxPlayers: 6, startMoney: 1500, startBonus: 200, jailBail: 100 },
+          players: [{ id: myId, name, emoji: PRESETS[0].emoji, color: PRESETS[0].color, pos: 0, money: 1500, jailTurns: 0, bankrupt: false, isBot: false, isHost: true }],
+          owners: {}, currentIdx: 0, dice: [1, 1], rollAnimTs: 0, moving: false, rolledThisTurn: false, pendingBuy: null, pendingTrade: null, lastCard: null, log: [], winner: null, bankruptCount: 0
+        };
+        broadcast();
+      });
+
+      peer.on('connection', conn => {
+        let pid = null;
+        conn.on('data', msg => {
+          if (msg.type === 'join') {
+            if (!hostRoom || hostRoom.phase !== 'lobby') return conn.send({ type: 'err', text: 'Oyun artıq başlayıb.' });
+            if (hostRoom.players.length >= hostRoom.settings.maxPlayers) return conn.send({ type: 'err', text: 'Otaq doludur (maks. 6)!' });
+            const nm = String(msg.name || '').trim().slice(0, 18);
+            if (!nm) return;
+            pid = genId();
+            const i = hostRoom.players.length;
+            guestConns.set(pid, conn);
+            hostRoom.players.push({ id: pid, name: nm, emoji: PRESETS[i].emoji, color: PRESETS[i].color, pos: 0, money: hostRoom.settings.startMoney, jailTurns: 0, bankrupt: false, isBot: false, isHost: false });
+            conn.send({ type: 'joined', id: pid });
+            broadcast();
+          } else if (pid) handleHostAction(pid, msg);
+        });
+        conn.on('close', () => {
+          if (pid) {
+            guestConns.delete(pid);
+            if (hostRoom && hostRoom.phase === 'lobby') {
+              hostRoom.players = hostRoom.players.filter(p => p.id !== pid);
+              broadcast();
+            }
+          }
+        });
+      });
+
+      peer.on('error', () => { connectingMsg = ''; toast('Bağlantı xətası.', true); render(); });
+    }
+
+    function joinRoom(code, name) {
+      if (typeof Peer === 'undefined') return toast('PeerJS yüklənmədi!', true);
+      cleanupPeer();
+      isHost = false;
+      connectingMsg = `${code} otağına qoşulur...`; render();
+      peer = new Peer();
+      peer.on('open', () => {
+        hostConn = peer.connect(PEER_PREFIX + code, { reliable: true });
+        hostConn.on('open', () => hostConn.send({ type: 'join', name }));
+        hostConn.on('data', msg => {
+          connectingMsg = '';
+          if (msg.type === 'err') { toast(msg.text, true); cleanupPeer(); render(); }
+          else if (msg.type === 'joined') myId = msg.id;
+          else if (msg.type === 'state') { viewState = msg.state; render(); }
+        });
+        hostConn.on('close', () => toast('Otaq sahibi ilə bağlantı kəsildi', true));
+      });
+      peer.on('error', () => { connectingMsg = ''; toast('Otaq tapılmadı!', true); cleanupPeer(); render(); });
+    }
+
+    // =========================================================================
+    // RENDERERS
+    // =========================================================================
+    function render() {
+      const app = document.getElementById('app');
+      const sub = document.getElementById('headerSub');
+      const codeEl = document.getElementById('headerCode');
+      if (connectingMsg) {
+        app.innerHTML = `<div class="panel-card rounded-2xl p-10 text-center max-w-sm mx-auto mt-10"><div class="text-4xl animate-pulse">📡</div><div class="font-bold mt-2">${esc(connectingMsg)}</div></div>`;
+        return;
+      }
+      if (!viewState) { sub.textContent = 'Otaq kodu ilə • Maks. 6 nəfər'; codeEl.classList.add('hidden'); renderLanding(app); return; }
+      codeEl.textContent = viewState.code; codeEl.classList.remove('hidden');
+      if (viewState.phase === 'lobby') { sub.textContent = `Otaq • ${viewState.players.length}/${viewState.settings.maxPlayers}`; renderLobby(app); }
+      else if (viewState.phase === 'game') { sub.textContent = `Növbə: ${viewState.players[viewState.currentIdx]?.name || ''}`; renderGame(app); }
+      else { sub.textContent = 'Oyun bitdi'; renderGameOver(app); }
+    }
+
+    function renderLanding(app) {
+      const pre = (new URLSearchParams(window.location.search).get('room') || '').toUpperCase();
+      app.innerHTML = `
+        <div class="max-w-md mx-auto space-y-5 fade-in pt-3">
+          <div class="text-center space-y-2">
+            <div class="text-5xl">🏙️</div>
+            <h1 class="text-2xl font-extrabold text-white">Bakı Monopoly — 40 Xana</h1>
+            <p class="text-xs text-slate-400">3-lü və 2-li yaxın ərazi qrupları, 3D zər, addım-addım gediş animasiyası, Ticarət (Trade), QR kod və Bankrot bölməsi!</p>
+          </div>
+          <div class="panel-card rounded-2xl p-5 space-y-3">
+            <h2 class="text-sm font-bold text-amber-300">🚪 Otağa qoşul</h2>
+            <input id="jName" type="text" maxlength="18" placeholder="Adın" class="w-full px-3.5 py-3 rounded-xl bg-[#0B1118] border border-white/15 text-sm text-white" />
+            <input id="jCode" type="text" maxlength="4" value="${esc(pre)}" placeholder="4 simvollu kod" class="w-full px-3.5 py-3 rounded-xl bg-[#0B1118] border border-white/15 text-sm uppercase tracking-widest font-bold text-white" />
+            <button id="btnJoin" class="w-full py-3.5 rounded-xl btn-gold text-sm">Otağa qoşul</button>
+          </div>
+          <div class="panel-card rounded-2xl p-5 space-y-3">
+            <h2 class="text-sm font-bold text-emerald-300">👑 Yeni otaq yarat (Aparıcı)</h2>
+            <input id="hName" type="text" maxlength="18" placeholder="Adın" class="w-full px-3.5 py-3 rounded-xl bg-[#0B1118] border border-white/15 text-sm text-white" />
+            <button id="btnCreate" class="w-full py-3.5 rounded-xl btn-emerald text-sm">Yeni Otaq Yarat</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('btnJoin').onclick = () => {
+        const n = document.getElementById('jName').value.trim(), c = document.getElementById('jCode').value.trim().toUpperCase();
+        if (!n || c.length !== 4) return toast('Ad və 4 simvollu kod yazın!', true);
+        joinRoom(c, n);
+      };
+      document.getElementById('btnCreate').onclick = () => {
+        const n = document.getElementById('hName').value.trim();
+        if (!n) return toast('Adınızı yazın!', true);
+        createRoom(n);
+      };
+    }
+
+    function renderLobby(app) {
+      const r = viewState, s = r.settings;
+      const amHost = r.players.find(p => p.id === myId)?.isHost;
+      const link = `${window.location.href.split('?')[0]}?room=${r.code}`;
+
+      app.innerHTML = `
+        <div class="max-w-lg mx-auto space-y-4 fade-in">
+          <div class="panel-card rounded-2xl p-5 text-center space-y-3 border-amber-400/30">
+            <div class="text-xs uppercase tracking-widest text-slate-400">Otaq Kodu</div>
+            <div class="text-4xl font-extrabold tracking-[0.2em] text-amber-300">${r.code}</div>
+            <div class="flex flex-col items-center gap-2 pt-1">
+              <div id="qrBox" class="bg-white p-2.5 rounded-xl inline-flex items-center justify-center shadow-lg min-w-[140px] min-h-[140px]"></div>
+              <div class="text-[11px] text-slate-400">${link.startsWith('http') ? 'Telefon kamerası ilə QR-ı skan edib dərhal qoşulun!' : 'Tam link üçün faylı Netlify Drop-a yüklədikdə QR birbaşa oyuna aparacaq.'}</div>
+            </div>
+            <div class="flex justify-center gap-2">
+              <button id="btnCopy" class="px-4 py-1.5 rounded-lg bg-white/10 text-xs font-semibold text-white">Linki kopyala</button>
+              <button id="btnCopyCode" class="px-4 py-1.5 rounded-lg bg-amber-400/15 border border-amber-400/30 text-xs font-semibold text-amber-200">Kodu kopyala</button>
+            </div>
+          </div>
+
+          <div class="panel-card rounded-2xl p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-white">👥 Oyunçular (${r.players.length}/${s.maxPlayers})</h2>
+              ${amHost && r.players.length < s.maxPlayers ? `<button id="btnAddBot" class="px-2.5 py-1 rounded-lg bg-sky-500/20 border border-sky-400/35 text-sky-300 text-xs font-bold">+ Bot</button>` : ''}
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              ${r.players.map(p => `
+                <div class="px-3 py-2 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between text-xs">
+                  <span class="font-bold text-white truncate">${p.emoji} ${esc(p.name)} ${p.isHost ? '👑' : ''}</span>
+                  ${amHost && !p.isHost ? `<button data-kick="${p.id}" class="text-rose-400 px-1">✕</button>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="panel-card rounded-2xl p-4 space-y-3">
+            <h3 class="text-sm font-bold text-white">⚙️ Otaq Ayarları</h3>
+            <div class="grid grid-cols-2 gap-3 text-xs">
+              <div><label class="text-slate-400 block mb-1">Başlanğıc pulu</label><select id="setMoney" ${amHost ? '' : 'disabled'} class="w-full p-2 rounded-lg bg-[#0B1118] border border-white/15 text-white">${[1000,1500,2000,2500].map(v => `<option value="${v}" ${s.startMoney===v?'selected':''}>${v} AZN</option>`).join('')}</select></div>
+              <div><label class="text-slate-400 block mb-1">START bonusu</label><select id="setBonus" ${amHost ? '' : 'disabled'} class="w-full p-2 rounded-lg bg-[#0B1118] border border-white/15 text-white">${[150,200,300].map(v => `<option value="${v}" ${s.startBonus===v?'selected':''}>+${v} AZN</option>`).join('')}</select></div>
+              <div><label class="text-slate-400 block mb-1">Zamin haqqı</label><select id="setBail" ${amHost ? '' : 'disabled'} class="w-full p-2 rounded-lg bg-[#0B1118] border border-white/15 text-white">${[50,100,150].map(v => `<option value="${v}" ${s.jailBail===v?'selected':''}>${v} AZN</option>`).join('')}</select></div>
+              <div><label class="text-slate-400 block mb-1">Maks. oyunçu</label><select id="setMax" ${amHost ? '' : 'disabled'} class="w-full p-2 rounded-lg bg-[#0B1118] border border-white/15 text-white">${[2,3,4,5,6].map(v => `<option value="${v}" ${s.maxPlayers===v?'selected':''}>${v} nəfər</option>`).join('')}</select></div>
+            </div>
+          </div>
+
+          ${amHost ? `<button id="btnStart" ${r.players.length<2?'disabled':''} class="w-full py-4 rounded-2xl btn-gold text-base">🎲 Oyuna Başla</button>` : `<div class="panel-card rounded-2xl p-4 text-center text-xs text-slate-300">Aparıcının oyunu başlatmasını gözləyirik...</div>`}
+        </div>
+      `;
+
+      const qrEl = document.getElementById('qrBox');
+      if (qrEl && typeof QRCode !== 'undefined') {
+        try { new QRCode(qrEl, { text: link.startsWith('http') ? link : r.code, width: 132, height: 132, colorDark: '#0B1118', colorLight: '#FFFFFF' }); } catch (e) {}
+      }
+      document.getElementById('btnCopy').onclick = () => { if (navigator.clipboard) navigator.clipboard.writeText(link.startsWith('http') ? link : r.code).catch(() => {}); toast('Link kopyalandı!'); };
+      document.getElementById('btnCopyCode').onclick = () => { if (navigator.clipboard) navigator.clipboard.writeText(r.code).catch(() => {}); toast('Kod: ' + r.code); };
+      if (amHost) {
+        const ab = document.getElementById('btnAddBot'); if (ab) ab.onclick = () => sendAction({ type: 'add_bot' });
+        document.querySelectorAll('[data-kick]').forEach(b => b.onclick = () => sendAction({ type: 'kick', playerId: b.dataset.kick }));
+        const sync = () => sendAction({ type: 'update_settings', settings: { startMoney: Number(document.getElementById('setMoney').value), startBonus: Number(document.getElementById('setBonus').value), jailBail: Number(document.getElementById('setBail').value), maxPlayers: Number(document.getElementById('setMax').value) } });
+        ['setMoney','setBonus','setBail','setMax'].forEach(id => document.getElementById(id).onchange = sync);
+        document.getElementById('btnStart').onclick = () => sendAction({ type: 'start_game' });
+      }
+    }
+
+    function openTradeModal(r) {
+      const me = r.players.find(p => p.id === myId);
+      const others = r.players.filter(p => p.id !== myId && !p.bankrupt);
+      if (!me || me.bankrupt || !others.length) return toast('Ticarət üçün oyunçu yoxdur', true);
+      const myProps = BOARD_TILES.filter(t => r.owners[t.id]?.ownerId === myId);
+      let selTargetId = others[0].id;
+      const draw = () => {
+        const theirProps = BOARD_TILES.filter(t => r.owners[t.id]?.ownerId === selTargetId);
+        openModal(`
+          <div class="space-y-3">
+            <div class="flex items-center justify-between"><h3 class="text-base font-extrabold text-white">🤝 Ticarət Təklifi</h3><button id="mCloseTr" class="w-7 h-7 rounded-lg bg-white/10 text-xs">✕</button></div>
+            <select id="trTarget" class="w-full p-2 rounded-lg bg-[#0B1118] border border-white/15 text-xs text-white">${others.map(o => `<option value="${o.id}" ${o.id===selTargetId?'selected':''}>${o.emoji} ${esc(o.name)} (${o.money}₼)</option>`).join('')}</select>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/25 space-y-1.5">
+                <div class="font-bold text-rose-300">Sən verirsən:</div>
+                <input id="trGiveCash" type="number" min="0" max="${me.money}" value="0" class="w-full p-1.5 rounded bg-[#0B1118] border border-white/15 text-white text-xs" />
+                <div class="max-h-24 overflow-y-auto space-y-1">${myProps.length ? myProps.map(t => `<label class="flex items-center gap-1.5 text-[10px] text-slate-200"><input type="checkbox" class="tr-gp accent-rose-500" value="${t.id}" /><span>${esc(t.name)}</span></label>`).join('') : '<div class="text-[10px] text-slate-500">Əmlak yoxdur</div>'}</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 space-y-1.5">
+                <div class="font-bold text-emerald-300">Sən alırsan:</div>
+                <input id="trGetCash" type="number" min="0" value="0" class="w-full p-1.5 rounded bg-[#0B1118] border border-white/15 text-white text-xs" />
+                <div class="max-h-24 overflow-y-auto space-y-1">${theirProps.length ? theirProps.map(t => `<label class="flex items-center gap-1.5 text-[10px] text-slate-200"><input type="checkbox" class="tr-tp accent-emerald-500" value="${t.id}" /><span>${esc(t.name)}</span></label>`).join('') : '<div class="text-[10px] text-slate-500">Əmlak yoxdur</div>'}</div>
+              </div>
+            </div>
+            <button id="trSendBtn" class="w-full py-2.5 rounded-xl btn-gold text-xs">Təklifi göndər</button>
+          </div>
+        `);
+        document.getElementById('mCloseTr').onclick = closeModal;
+        document.getElementById('trTarget').onchange = e => { selTargetId = e.target.value; draw(); };
+        document.getElementById('trSendBtn').onclick = () => {
+          const giveCash = Number(document.getElementById('trGiveCash').value) || 0;
+          const getCash = Number(document.getElementById('trGetCash').value) || 0;
+          const giveProps = [...document.querySelectorAll('.tr-gp:checked')].map(el => Number(el.value));
+          const getProps = [...document.querySelectorAll('.tr-tp:checked')].map(el => Number(el.value));
+          sendAction({ type: 'propose_trade', toId: selTargetId, giveCash, getCash, giveProps, getProps });
+          closeModal(); toast('Təklif göndərildi!');
+        };
+      };
+      draw();
+    }
+
+    function renderGame(app) {
+      const r = viewState;
+      const curr = r.players[r.currentIdx];
+      const me = r.players.find(p => p.id === myId);
+      const isMyTurn = curr && curr.id === myId && !curr.bankrupt;
+      const myPendingBuy = r.pendingBuy && r.pendingBuy.playerId === myId ? BOARD_TILES[r.pendingBuy.tileId] : null;
+      const activePlayers = r.players.filter(p => !p.bankrupt);
+      const bankruptPlayers = r.players.filter(p => p.bankrupt).sort((a,b) => (a.bankruptOrder||0) - (b.bankruptOrder||0));
+
+      let isAnimDice = false;
+      if (r.rollAnimTs && r.rollAnimTs !== lastShownRollTs) {
+        lastShownRollTs = r.rollAnimTs;
+        isAnimDice = true;
+        setTimeout(() => document.querySelectorAll('.cube.is-rolling').forEach(el => el.classList.remove('is-rolling')), 600);
+      }
+
+      const tilesHtml = BOARD_TILES.map(t => {
+        const own = r.owners[t.id];
+        const owner = own ? r.players.find(p => p.id === own.ownerId) : null;
+        const here = activePlayers.filter(p => p.pos === t.id);
+        const ownerStyle = owner ? `border-color:${owner.color}; box-shadow: inset 0 0 0 1px ${owner.color}99, 0 0 8px ${owner.color}33;` : '';
+        return `
+          <div data-tile="${t.id}" class="tile ${curr && !curr.bankrupt && curr.pos === t.id ? 'tile-active' : ''}" style="grid-row:${t.r};grid-column:${t.c};${ownerStyle}">
+            ${t.color ? `<div class="tile-bar" style="background:${t.color}"></div>` : `<div class="h-[3px]"></div>`}
+            <div class="flex-1 flex flex-col items-center justify-center px-0.5">
+              ${t.emoji ? `<div class="text-xs leading-none">${t.emoji}</div>` : ''}
+              <div class="tile-name">${esc(t.name)}</div>
+              ${t.price ? `<div class="tile-price">${t.price}₼</div>` : t.amount ? `<div class="tile-price text-rose-400">−${t.amount}₼</div>` : ''}
+            </div>
+            <div class="flex flex-col items-center gap-0.5 px-0.5 pb-0.5">
+              ${here.length ? `<div class="flex -space-x-1 justify-center">${here.map(p => `<div class="token-dot" style="background:${p.color}">${p.emoji}</div>`).join('')}</div>` : ''}
+              ${own && own.mortgaged ? `<div class="owner-pill" style="background:#475569">🏦 KİRAYƏDƏ</div>` : owner ? `<div class="owner-pill" style="background:${owner.color}">${owner.emoji} ${esc(owner.name.slice(0, 7))}</div>` : ''}
+            </div>
+            ${own && own.houses > 0 ? `<div class="absolute top-[7px] right-[2px] text-[7px] bg-black/55 rounded px-0.5">${own.houses === 4 ? '🏨' : '🏠'.repeat(own.houses)}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      app.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-[1fr_275px] gap-4 items-start">
+          <div class="board-wrap">
+            <div class="board-grid">
+              ${tilesHtml}
+              <div class="center-hub text-center space-y-2.5">
+                <div class="text-[11px] font-extrabold uppercase tracking-widest text-amber-300">${r.moving ? 'HƏRƏKƏT EDİR...' : isMyTurn ? 'SƏNİN NÖVBƏN' : 'NÖVBƏ'}</div>
+                <div class="font-extrabold text-base sm:text-lg text-white">${curr.emoji} ${esc(curr.name)}</div>
+                <div class="dice-stage">${dice3DHtml(r.dice[0], isAnimDice)}${dice3DHtml(r.dice[1], isAnimDice)}</div>
+                ${r.lastCard ? `<div class="text-xs bg-amber-400/15 border border-amber-400/30 rounded-xl px-3 py-1.5 text-amber-100 max-w-[300px]"><strong>${esc(r.lastCard.title)}:</strong> ${esc(r.lastCard.text)}</div>` : ''}
+
+                ${(() => {
+                  const tr = r.pendingTrade;
+                  if (!tr) return '';
+                  const fp = r.players.find(p => p.id === tr.fromId), tp = r.players.find(p => p.id === tr.toId);
+                  const gN = tr.giveProps.map(id => BOARD_TILES[id]?.name).filter(Boolean).join(', ');
+                  const tN = tr.getProps.map(id => BOARD_TILES[id]?.name).filter(Boolean).join(', ');
+                  if (tr.toId === myId) return `<div class="w-full max-w-[320px] p-2.5 rounded-xl bg-emerald-950/90 border border-emerald-400/50 text-left space-y-1.5 text-[11px]"><div class="font-bold text-emerald-300">🤝 ${esc(fp?.name)} sənə təklif edir:</div><div>Alırsan: <strong>${tr.giveCash}₼</strong> ${gN ? '+ '+esc(gN) : ''}</div><div>Verirsən: <strong>${tr.getCash}₼</strong> ${tN ? '+ '+esc(tN) : ''}</div><div class="grid grid-cols-2 gap-1.5 pt-1"><button id="btnTrAcc" class="py-1.5 rounded-lg btn-emerald">✅ Qəbul</button><button id="btnTrRej" class="py-1.5 rounded-lg btn-crimson">❌ Rədd</button></div></div>`;
+                  if (tr.fromId === myId) return `<div class="text-xs bg-sky-500/15 border border-sky-400/35 rounded-xl px-3 py-1.5 text-sky-200 flex items-center gap-2"><span>${esc(tp?.name)} cavabı gözlənilir...</span><button id="btnTrCan" class="text-rose-300 underline">Ləğv</button></div>`;
+                  return '';
+                })()}
+
+                ${me?.bankrupt ? `<div class="text-xs font-bold text-rose-400 bg-rose-500/10 border border-rose-500/30 px-3 py-1.5 rounded-xl">🏳️ Sən bankrot olmusan</div>` : isMyTurn ? `
+                  <div class="flex flex-wrap justify-center gap-2 pt-1">
+                    ${!r.rolledThisTurn ? `
+                      <button id="btnRoll" ${r.moving ? 'disabled' : ''} class="px-5 py-2.5 rounded-xl btn-gold text-xs sm:text-sm">🎲 Zər at</button>
+                      ${curr.jailTurns > 0 && curr.money >= r.settings.jailBail ? `<button id="btnBail" class="px-3 py-2.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-200 text-xs font-bold">${r.settings.jailBail}₼ çıx</button>` : ''}
+                    ` : r.moving ? '' : myPendingBuy ? `
+                      <button id="btnBuyYes" class="px-4 py-2 rounded-xl btn-emerald text-xs">Al: ${esc(myPendingBuy.name)} (${myPendingBuy.price}₼)</button>
+                      <button id="btnBuyNo" class="px-3.5 py-2 rounded-xl bg-white/10 text-xs text-slate-200">Keç</button>
+                    ` : `
+                      <button id="btnEnd" class="px-5 py-2.5 rounded-xl btn-emerald text-xs sm:text-sm">Növbəni bitir →</button>
+                    `}
+                  </div>
+                ` : `<div class="text-xs text-slate-400">${esc(curr.name)} oynayır...</div>`}
+              </div>
+            </div>
+          </div>
+
+          <aside class="space-y-3">
+            <div class="panel-card rounded-2xl p-3.5 space-y-2">
+              <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Aktiv Oyunçular (${activePlayers.length})</h2>
+              ${activePlayers.map(p => `<div class="p-2 rounded-xl border flex items-center justify-between text-xs ${curr&&curr.id===p.id?'bg-amber-400/12 border-amber-400/45':'bg-white/[0.03] border-white/5'}"><span class="font-bold text-white truncate">${p.emoji} ${esc(p.name)} ${p.id===myId?'(sən)':''} ${p.jailTurns>0?'🔒':''}</span><span class="font-extrabold text-amber-300 shrink-0">${p.money}₼</span></div>`).join('')}
+              ${me && !me.bankrupt ? `<div class="grid grid-cols-3 gap-1.5 pt-1"><button id="btnMyProps" class="py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-200 text-[11px] font-bold">📋 Əmlak</button><button id="btnOpenTrade" class="py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/35 text-amber-200 text-[11px] font-bold">🤝 Ticarət</button><button id="btnGoBankrupt" class="py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-200 text-[11px] font-bold">🏳️ Bankrot</button></div>` : ''}
+            </div>
+            <div class="panel-card rounded-2xl p-3.5 space-y-2 border-rose-500/20">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-rose-300">💀 Bankrot Olanlar (${bankruptPlayers.length})</h3>
+              ${bankruptPlayers.length ? bankruptPlayers.map(p => `<div class="p-2 rounded-xl bg-rose-950/25 border border-rose-500/20 flex items-center justify-between text-xs"><span class="text-slate-300 line-through">${p.emoji} ${esc(p.name)}</span><span class="text-[10px] text-rose-300 truncate max-w-[120px]">${esc(p.bankruptReason||'Çıxdı')}</span></div>`).join('') : `<div class="text-[11px] text-slate-500 italic">Hələ heç kim bankrot olmayıb.</div>`}
+            </div>
+            <div class="panel-card rounded-2xl p-3.5 space-y-1 max-h-40 overflow-y-auto">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Tarixçə</h3>
+              ${r.log.slice(0, 10).map(l => `<div class="text-[11px] text-slate-300">${l.icon} ${esc(l.text)}</div>`).join('')}
+            </div>
+          </aside>
+        </div>
+      `;
+
+      const rb = document.getElementById('btnRoll'); if (rb) rb.onclick = () => sendAction({ type: 'roll' });
+      const bb = document.getElementById('btnBail'); if (bb) bb.onclick = () => sendAction({ type: 'bail' });
+      const by = document.getElementById('btnBuyYes'); if (by) by.onclick = () => sendAction({ type: 'buy_decision', buy: true });
+      const bn = document.getElementById('btnBuyNo'); if (bn) bn.onclick = () => sendAction({ type: 'buy_decision', buy: false });
+      const eb = document.getElementById('btnEnd'); if (eb) eb.onclick = () => sendAction({ type: 'end_turn' });
+      const mp = document.getElementById('btnMyProps');
+      if (mp) mp.onclick = () => {
+        const list = BOARD_TILES.filter(t => r.owners[t.id]?.ownerId === myId);
+        openModal(`<div class="space-y-3">
+          <div class="flex justify-between items-center"><h3 class="text-base font-extrabold text-white">📋 Əmlaklarım (${list.length})</h3><button id="mCloseMp" class="w-7 h-7 rounded-lg bg-white/10 text-xs">✕</button></div>
+          <div class="max-h-72 overflow-y-auto space-y-2">
+            ${list.length === 0 ? '<div class="text-xs text-slate-400 text-center py-4">Hələ əmlakın yoxdur.</div>' : list.map(t => {
+              const o = r.owners[t.id];
+              const mVal = Math.round(t.price * 0.5) + (o.houses||0) * Math.round((t.houseCost||0)*0.5);
+              const uCost = Math.round(t.price * 0.55);
+              const sVal = Math.round(t.price * 0.7) + (o.houses||0) * Math.round((t.houseCost||0)*0.5);
+              return `<div class="p-2.5 rounded-xl bg-white/5 border border-white/10 space-y-2">
+                <div class="flex items-center justify-between text-xs"><span class="font-bold text-white flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:${t.color||'#64748B'}"></span>${esc(t.name)}</span><span class="text-amber-300 font-bold">${o.mortgaged?'🏦 Kirayədə':calcRent(r,t)+'₼'}</span></div>
+                <div class="grid grid-cols-2 gap-1.5">
+                  ${o.mortgaged
+                    ? `<button data-qunmort="${t.id}" ${me.money<uCost?'disabled':''} class="py-1.5 rounded-lg bg-sky-500/20 border border-sky-400/35 text-sky-200 text-[10px] font-bold disabled:opacity-40">🔓 Çıxar (−${uCost}₼)</button>`
+                    : `<button data-qmort="${t.id}" class="py-1.5 rounded-lg bg-amber-400/15 border border-amber-400/35 text-amber-200 text-[10px] font-bold">🏦 Kirayəyə (+${mVal}₼)</button>`}
+                  <button data-qsell="${t.id}" class="py-1.5 rounded-lg bg-rose-500/20 border border-rose-500/35 text-rose-200 text-[10px] font-bold">💵 Sat (+${sVal}₼)</button>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>`);
+        document.getElementById('mCloseMp').onclick = closeModal;
+        document.querySelectorAll('[data-qmort]').forEach(b => b.onclick = () => { sendAction({ type: 'mortgage_prop', tileId: Number(b.dataset.qmort) }); closeModal(); });
+        document.querySelectorAll('[data-qunmort]').forEach(b => b.onclick = () => { sendAction({ type: 'unmortgage_prop', tileId: Number(b.dataset.qunmort) }); closeModal(); });
+        document.querySelectorAll('[data-qsell]').forEach(b => b.onclick = () => { sendAction({ type: 'sell_prop', tileId: Number(b.dataset.qsell) }); closeModal(); });
+      };
+      const ot = document.getElementById('btnOpenTrade'); if (ot) ot.onclick = () => openTradeModal(r);
+      const ta = document.getElementById('btnTrAcc'); if (ta) ta.onclick = () => sendAction({ type: 'respond_trade', accept: true });
+      const trj = document.getElementById('btnTrRej'); if (trj) trj.onclick = () => sendAction({ type: 'respond_trade', accept: false });
+      const tc = document.getElementById('btnTrCan'); if (tc) tc.onclick = () => sendAction({ type: 'cancel_trade' });
+      const gb = document.getElementById('btnGoBankrupt');
+      if (gb) gb.onclick = () => {
+        openModal(`<div class="space-y-3 text-center"><div class="text-4xl">🏳️</div><h3 class="text-base font-extrabold text-white">Bankrot elan edilsin?</h3><p class="text-xs text-slate-300">Bütün əmlakların banka qayıdacaq və oyundan çıxacaqsan.</p><div class="grid grid-cols-2 gap-2"><button id="mCB" class="py-2.5 rounded-xl bg-white/10 text-xs">Ləğv et</button><button id="mOB" class="py-2.5 rounded-xl btn-crimson text-xs">Bəli, çıx</button></div></div>`);
+        document.getElementById('mCB').onclick = closeModal;
+        document.getElementById('mOB').onclick = () => { closeModal(); sendAction({ type: 'declare_bankrupt' }); };
+      };
+      document.querySelectorAll('[data-tile]').forEach(el => {
+        el.onclick = () => {
+          const t = BOARD_TILES[Number(el.dataset.tile)];
+          const own = r.owners[t.id], owner = own ? r.players.find(p => p.id === own.ownerId) : null;
+          const canBuild = isMyTurn && !r.moving && t.type === 'prop' && own && own.ownerId === myId && ownsFullGroup(r, myId, t.group) && own.houses < 4 && curr.money >= t.houseCost;
+          const isMine = own && own.ownerId === myId && me && !me.bankrupt;
+          const mortVal = t.price ? Math.round(t.price * 0.5) + (own?.houses || 0) * Math.round((t.houseCost || 0) * 0.5) : 0;
+          const unmortCost = t.price ? Math.round(t.price * 0.55) : 0;
+          const sellVal = t.price ? Math.round(t.price * 0.7) + (own?.houses || 0) * Math.round((t.houseCost || 0) * 0.5) : 0;
+          openModal(`<div class="space-y-3">
+            ${t.color?`<div class="h-3 rounded-full" style="background:${t.color}"></div>`:''}
+            <div class="flex justify-between items-center"><h3 class="font-extrabold text-white">${esc(t.name)}</h3><button id="mC" class="w-7 h-7 rounded-lg bg-white/10 text-xs">✕</button></div>
+            ${t.price?`<div class="text-xs space-y-1 text-slate-300 bg-white/5 p-3 rounded-xl border border-white/10">
+              <div>Qiymət: <strong class="text-amber-300">${t.price}₼</strong></div>
+              <div>Cari ödəniş (kirayə): <strong class="text-emerald-300">${own&&own.mortgaged?'0₼ (kirayədədir)':(own?calcRent(r,t):t.rent)+'₼'}</strong></div>
+              <div>Sahibi: <strong class="text-white">${owner?esc(owner.name):'Sahibsiz'}</strong></div>
+              <div>Tikili: <strong class="text-white">${own?(own.houses===4?'🏨 Otel':`${own.houses||0} ev`):'—'}</strong></div>
+            </div>`:''}
+            ${canBuild && !own.mortgaged?`<button id="mBuild" class="w-full py-2.5 rounded-xl btn-emerald text-xs">${own.houses===3?'🏨 Otel tik':'🏠 Ev tik'} (−${t.houseCost}₼)</button>`:''}
+            ${isMine?`<div class="grid grid-cols-2 gap-2 pt-1">
+              ${own.mortgaged
+                ? `<button id="mUnmort" ${me.money<unmortCost?'disabled':''} class="py-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 text-xs font-bold disabled:opacity-40">🔓 Kirayədən çıxar (−${unmortCost}₼)</button>`
+                : `<button id="mMort" class="py-2.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-amber-200 text-xs font-bold">🏦 Kirayəyə qoy (+${mortVal}₼)</button>`}
+              <button id="mSell" class="py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 text-xs font-bold">💵 Sat (+${sellVal}₼)</button>
+            </div>`:''}
+          </div>`);
+          document.getElementById('mC').onclick = closeModal;
+          const mb = document.getElementById('mBuild'); if (mb) mb.onclick = () => { sendAction({ type: 'build_house', tileId: t.id }); closeModal(); };
+          const mm = document.getElementById('mMort'); if (mm) mm.onclick = () => { sendAction({ type: 'mortgage_prop', tileId: t.id }); closeModal(); };
+          const mu = document.getElementById('mUnmort'); if (mu) mu.onclick = () => { sendAction({ type: 'unmortgage_prop', tileId: t.id }); closeModal(); };
+          const ms = document.getElementById('mSell'); if (ms) ms.onclick = () => { sendAction({ type: 'sell_prop', tileId: t.id }); closeModal(); };
+        };
+      });
+    }
+
+    function renderGameOver(app) {
+      const r = viewState, amHost = r.players.find(p => p.id === myId)?.isHost;
+      app.innerHTML = `<div class="max-w-md mx-auto space-y-4 fade-in pt-4"><div class="panel-card rounded-3xl p-7 text-center space-y-2 border-amber-400/40"><div class="text-5xl">🏆</div><h1 class="text-2xl font-extrabold text-amber-300">${r.winner?`${esc(r.winner.name)} qazandı!`:'Oyun bitdi'}</h1></div>${amHost?`<button id="btnAgain" class="w-full py-4 rounded-2xl btn-gold text-base">🔄 Eyni otaqda yenidən oyna</button>`:''}</div>`;
+      const ba = document.getElementById('btnAgain'); if (ba) ba.onclick = () => sendAction({ type: 'play_again' });
+    }
+
+    document.getElementById('modalBackdrop').onclick = e => { if (e.target.id === 'modalBackdrop') closeModal(); };
+    window.addEventListener('load', render);
+  </script>
+</body>
+</html>
