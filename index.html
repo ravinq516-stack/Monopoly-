@@ -94,8 +94,8 @@
       line-height: 1;
     }
     .owner-pill {
-      font-size: clamp(5.5px, 0.8vw, 7.5px);
-      font-weight: 800;
+      font-size: clamp(6.5px, 0.9vw, 8.5px);
+      font-weight: 900;
       color: #FFFFFF;
       padding: 1px 2px;
       border-radius: 3px;
@@ -1012,7 +1012,7 @@
         const own = r.owners[t.id];
         const owner = own ? r.players.find(p => p.id === own.ownerId) : null;
         const here = activePlayers.filter(p => p.pos === t.id);
-        const ownerStyle = owner ? `border-color:${owner.color}; box-shadow: inset 0 0 0 1px ${owner.color}99, 0 0 8px ${owner.color}33;` : '';
+        const ownerStyle = owner ? `border-width: 3.5px; border-color: ${owner.color}; background: linear-gradient(180deg, ${owner.color}28 0%, #16202E 58%, ${owner.color}33 100%); box-shadow: inset 0 0 0 1px ${owner.color}aa, 0 0 10px ${owner.color}66;` : '';
         return `
           <div data-tile="${t.id}" class="tile ${me && !me.bankrupt && me.pos === t.id ? 'tile-me' : (curr && !curr.bankrupt && curr.pos === t.id ? 'tile-active' : '')}" style="grid-row:${t.r};grid-column:${t.c};${ownerStyle}">
             ${me && !me.bankrupt && me.pos === t.id ? `<span class="me-pin">📍SƏN</span>` : ''}${t.color ? `<div class="tile-bar" style="background:${t.color}"></div>` : `<div class="h-[3px]"></div>`}
@@ -1021,9 +1021,9 @@
               <div class="tile-name">${esc(t.name)}</div>
               ${t.price ? `<div class="tile-price">${t.price}₼</div>` : t.amount ? `<div class="tile-price text-rose-400">−${t.amount}₼</div>` : ''}
             </div>
-            <div class="flex flex-col items-center gap-0.5 px-0.5 pb-0.5">
-              ${here.length ? `<div class="flex -space-x-1 justify-center">${here.map(p => `<div class="token-dot" style="background:${p.color}">${p.emoji}</div>`).join('')}</div>` : ''}
-              ${own && own.mortgaged ? `<div class="owner-pill" style="background:#475569">🏦 KİRAYƏDƏ</div>` : owner ? `<div class="owner-pill" style="background:${owner.color}">${owner.emoji} ${esc(owner.name.slice(0, 7))}</div>` : ''}
+            ${here.length ? `<div class="flex -space-x-1 justify-center items-center py-0.5 z-10">${here.map(p => `<div class="token-dot" style="background:${p.color}" title="${esc(p.name)}">${p.emoji}</div>`).join('')}</div>` : ''}
+            <div class="w-full px-0.5 pb-0.5 shrink-0">
+              ${own && own.mortgaged ? `<div class="owner-pill" style="background:#475569">🏦 KİRAYƏDƏ</div>` : owner ? `<div class="owner-pill" style="background:${owner.color}; box-shadow: 0 1px 3px rgba(0,0,0,0.65);">${owner.emoji} ${esc(owner.name.slice(0, 8))}</div>` : ''}
             </div>
             ${own && own.houses > 0 ? `<div class="absolute top-[7px] right-[2px] text-[7px] bg-black/55 rounded px-0.5">${own.houses === 4 ? '🏨' : '🏠'.repeat(own.houses)}</div>` : ''}
           </div>
